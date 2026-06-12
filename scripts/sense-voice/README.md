@@ -3,6 +3,11 @@
 This directory contains models converted from
 https://github.com/FunAudioLLM/SenseVoice
 
+The pseudo-streaming and hotword exploration was also informed by
+https://github.com/pengzhendong/streaming-sensevoice. This repository does not
+copy its Python implementation; the decoder here is implemented in the
+sherpa-onnx C++ CTC path and reuses sherpa-onnx's ContextGraph.
+
 ## CTC hotword decoding
 
 SenseVoice can use the existing offline recognizer interface with
@@ -38,3 +43,9 @@ winning model tokens.
 The PC validation for the 2024-07-17 int8 model used ONNX Runtime 1.24.3.
 The 1.24.4 static Linux package crashed while loading this model before either
 decoder ran, so use a shared 1.24.3 runtime when reproducing the test.
+
+Run the greedy/hotword comparison demo with:
+
+```bash
+./scripts/sense-voice/run-ctc-hotword-demo.sh /path/to/model-dir /path/to/test.wav
+```

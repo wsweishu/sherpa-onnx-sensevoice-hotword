@@ -1,7 +1,8 @@
-# sherpa-onnx SenseVoice CTC 热词增强
+# 基于 sherpa-onnx 的 SenseVoice CTC 热词探索
 
-本仓库是 [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
-的功能分支，为离线 SenseVoice 模型增加：
+这是一个个人实验性补丁集。它基于优秀的
+[k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)，尝试为离线
+SenseVoice 模型探索以下能力：
 
 - CTC prefix beam search；
 - 基于 `ContextGraph` 的热词加权；
@@ -10,8 +11,31 @@
 - Android AssetManager 热词文件读取；
 - 与现有 `OfflineRecognizer` 接口兼容的配置入口。
 
-这不是新的流式声学模型。它可以与 VAD、PCM 连续采集和重复离线解码组合，
-实现 simulated streaming，但本仓库修改的是 SenseVoice 的 CTC 解码阶段。
+本项目不是一个独立重写的语音识别框架，也不是新的流式声学模型。绝大部分能力、
+工程结构和公共接口均来自 sherpa-onnx；本补丁只聚焦于 SenseVoice CTC
+解码与热词加权的可行性验证。
+
+它可以与 VAD、PCM 连续采集和重复离线解码组合，实现 simulated streaming，
+但本仓库修改的是 SenseVoice 的 CTC 解码阶段。
+
+## 致谢与参考
+
+本次探索建立在以下项目和工作之上：
+
+- [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
+  - 提供 SenseVoice ONNX 推理、`OfflineRecognizer`、Android JNI/Kotlin
+    binding、VAD、`ContextGraph` 和跨平台构建体系；
+  - 本仓库保留上游完整 Git 历史和许可证，以准确呈现原作者贡献。
+- [FunAudioLLM/SenseVoice](https://github.com/FunAudioLLM/SenseVoice)
+  - 提供 SenseVoice 模型及其研究成果。
+- [pengzhendong/streaming-sensevoice](https://github.com/pengzhendong/streaming-sensevoice)
+  - 其 “Pseudo Streaming SenseVoice with Hotwords” 实践对本项目理解
+    SenseVoice 分块/伪流式处理、实时麦克风交互和热词应用方式提供了重要参考；
+  - 本仓库没有直接复制该项目的 Python 实现，而是在 sherpa-onnx C++ 解码路径中
+    独立实现 CTC prefix beam search，并复用 sherpa-onnx 的 `ContextGraph`。
+
+感谢上述项目作者和贡献者。本仓库只是一次针对具体需求的工程探索，不代表上游官方
+方案，也不主张替代原项目。
 
 ## 基线
 
@@ -85,6 +109,13 @@ top_k = max(20, max_active_paths * 4)
 scripts/sense-voice/hotwords.txt
 ```
 
+请在运行 Demo 或打包 Android 应用之前，把需要测试的热词填入该文件。热词文件
+是运行时配置，不会被固化进 C++ 算法；因此：
+
+- PC 命令行：修改文件后直接重新运行，无需重新编译；
+- Android：修改 assets 中的热词文件后需要重新打包 APK，但无需重新编译 JNI；
+- 只有修改 C++ 解码器本身时才需要重新编译 sherpa-onnx。
+
 支持两种格式：
 
 ```text
@@ -115,6 +146,101 @@ SenseVoice :2.5
 
 热词效果同时受到全局 `hotwords_score`、短语权重、音频质量和模型原始概率影响。
 建议一次只调一个参数，并同时测试目标词、相似词和普通句子。
+
+## 五分钟运行 Demo
+
+仓库提供：
+
+```text
+scripts/sense-voice/run-ctc-hotword-demo.sh
+```
+
+它会对同一个 WAV 依次运行：
+
+1. 上游原始 `greedy_search`；
+2. 本补丁的 `modified_beam_search + hotwords`。
+
+### 1. 准备模型
+
+下载并解压：
+
+```text
+sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17
+```
+
+模型目录至少应包含：
+
+```text
+model.int8.onnx
+tokens.txt
+test_wavs/zh.wav
+test_wavs/en.wav
+```
+
+### 2. 编译
+
+按照下一节完成编译，确保存在：
+
+```text
+build/bin/sherpa-onnx-offline
+```
+
+### 3. 填写热词
+
+编辑：
+
+```text
+scripts/sense-voice/hotwords.txt
+```
+
+例如：
+
+```text
+Jarvis 3.0
+贾维斯 3.0
+React Native 2.0
+```
+
+### 4. 运行
+
+```bash
+./scripts/sense-voice/run-ctc-hotword-demo.sh \
+  /path/to/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17 \
+  /path/to/test.wav
+```
+
+也可以显式传入二进制和热词文件：
+
+```bash
+SHERPA_ONNX_OFFLINE=/path/to/sherpa-onnx-offline \
+HOTWORDS_FILE=/path/to/my-hotwords.txt \
+MAX_ACTIVE_PATHS=8 \
+HOTWORDS_SCORE=0.5 \
+./scripts/sense-voice/run-ctc-hotword-demo.sh \
+  /path/to/model-dir \
+  /path/to/test.wav
+```
+
+脚本只负责验证离线 CTC 热词效果，不需要麦克风或额外 Python 依赖。
+
+本项目实际验证的一段音频内容为：
+
+```text
+Today we test Jarvis speech recognition.
+```
+
+输出对比：
+
+```text
+greedy_search:
+today we test javis speech recognition
+
+modified_beam_search + hotwords:
+today we test jarvis speech recognition
+```
+
+这只能说明热词在该样本上改变了获胜路径，不代表所有权重和音频环境都适用。
+实际项目仍需使用自己的口音、设备、噪声和相似词回归集调参。
 
 ## Linux PC 编译
 
@@ -156,7 +282,7 @@ cmake --build build --parallel
 ./build/bin/sense-voice-hotwords-test
 ```
 
-## 命令行使用
+## 手动命令行使用
 
 下载并解压 SenseVoice int8 模型后：
 
@@ -295,6 +421,10 @@ stream.release()
 
 修改热词文件后重新打包 APK 即可，不需要重新编译 JNI。
 
+建议 Android 应用启动时先用 `AssetManager.open()` 验证模型、tokens 和热词文件
+都存在，再创建 recognizer。这样文件路径错误会变成清晰的初始化错误，而不是留到
+本地解码阶段才暴露。
+
 ### Release/R8 注意事项
 
 JNI 会按类名、字段名和签名读取 Kotlin 配置对象。Kotlin binding 必须与
@@ -356,3 +486,5 @@ SenseVoice 仍是 offline recognizer。实时交互通常按以下方式实现�
 ## 许可证
 
 本 fork 延续上游 sherpa-onnx 的许可证。模型许可证请以对应模型发布页为准。
+参考项目 `streaming-sensevoice` 使用 Apache-2.0 License；本仓库未直接引入其
+源码。请在分发模型、二进制和应用时分别遵守上游代码及模型的许可证要求。

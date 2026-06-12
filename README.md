@@ -1,7 +1,9 @@
-> **SenseVoice CTC 热词增强 fork**
+> **基于 sherpa-onnx 的 SenseVoice 热词探索**
 >
-> 此分支在上游 sherpa-onnx 基础上，为 SenseVoice 增加 CTC prefix beam
-> search 与上下文热词加权，同时保持 `OfflineRecognizer` 公共接口不变。
+> 这是一个个人实验性补丁集：基于上游 sherpa-onnx，尝试为 SenseVoice
+> 增加 CTC prefix beam search 与上下文热词加权。探索过程也参考了
+> [pengzhendong/streaming-sensevoice](https://github.com/pengzhendong/streaming-sensevoice)
+> 对伪流式 SenseVoice 和热词能力的实践。
 > 中文编译、集成和使用说明见
 > [README_SENSEVOICE_CTC_HOTWORD.zh-CN.md](./README_SENSEVOICE_CTC_HOTWORD.zh-CN.md)。
 
