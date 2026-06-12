@@ -317,6 +317,46 @@ cmake --build build --parallel
 
 ## Android 编译
 
+### 直接使用预编译库
+
+不想配置 NDK/CMake 时，可以从
+[GitHub Releases](https://github.com/wsweishu/sherpa-onnx-sensevoice-hotword/releases)
+下载对应 ABI 的预编译包：
+
+```text
+sherpa-onnx-sensevoice-hotword-android-arm64-v8a.zip
+sherpa-onnx-sensevoice-hotword-android-x86_64.zip
+```
+
+每个包包含：
+
+```text
+jniLibs/<abi>/libsherpa-onnx-jni.so
+jniLibs/<abi>/libonnxruntime.so
+kotlin-api/
+assets/sense-voice-hotwords.txt
+consumer-rules.pro
+README.txt
+SHA256SUMS.txt
+```
+
+复制到 Android module：
+
+```text
+app/src/main/jniLibs/<abi>/
+app/src/main/java/com/k2fsa/sherpa/onnx/
+app/src/main/assets/sense-voice-hotwords.txt
+```
+
+并将 `consumer-rules.pro` 的内容加入应用或库模块的 ProGuard 配置。
+
+注意：
+
+- 两个 `.so` 必须一起使用，不要与其他 ONNX Runtime 版本混搭；
+- `kotlin-api` 必须与 JNI 同版本，不能只替换 `.so` 后继续使用旧 binding；
+- 包中不包含 SenseVoice 模型，需要自行下载模型并放入 assets；
+- 预编译包基于实验性提交构建，建议先在目标设备上验证。
+
 ### 环境
 
 - Android SDK
