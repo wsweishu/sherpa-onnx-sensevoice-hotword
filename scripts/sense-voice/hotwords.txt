@@ -1,0 +1,12 @@
+# phrase weight
+Jarvis 3.0
+贾维斯 3.0
+加维斯 2.0
+佳维斯 2.0
+SenseVoice 2.5
+sherpa-onnx 2.5
+Auth0 2.5
+Expo 2.0
+React Native 2.0
+NexPath 2.0
+SprintRay 2.5

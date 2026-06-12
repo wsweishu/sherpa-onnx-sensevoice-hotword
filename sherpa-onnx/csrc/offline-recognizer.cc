@@ -36,10 +36,11 @@ void OfflineRecognizerConfig::Register(ParseOptions *po) {
       "decoding-method", &decoding_method,
       "decoding method,"
       "Valid values: greedy_search, modified_beam_search. "
-      "modified_beam_search is applicable only for transducer models.");
+      "modified_beam_search is applicable to transducer models and "
+      "SenseVoice CTC hotword decoding.");
 
   po->Register("max-active-paths", &max_active_paths,
-               "Used only when decoding_method is modified_beam_search");
+               "Beam size used when decoding_method is modified_beam_search");
 
   po->Register("blank-penalty", &blank_penalty,
                "The penalty applied on blank symbol during decoding. "
@@ -56,7 +57,8 @@ void OfflineRecognizerConfig::Register(ParseOptions *po) {
 
   po->Register("hotwords-score", &hotwords_score,
                "The bonus score for each token in context word/phrase. "
-               "Used only when decoding_method is modified_beam_search");
+               "Used only when decoding_method is modified_beam_search. "
+               "SenseVoice also accepts a trailing per-phrase weight.");
 
   po->Register(
       "rule-fsts", &rule_fsts,
@@ -70,12 +72,13 @@ void OfflineRecognizerConfig::Register(ParseOptions *po) {
 }
 
 bool OfflineRecognizerConfig::Validate() const {
+  if (decoding_method == "modified_beam_search" && max_active_paths <= 0) {
+    SHERPA_ONNX_LOGE("max_active_paths must be positive. Given: %d",
+                     max_active_paths);
+    return false;
+  }
+
   if (decoding_method == "modified_beam_search" && !lm_config.model.empty()) {
-    if (max_active_paths <= 0) {
-      SHERPA_ONNX_LOGE("max_active_paths is less than 0! Given: %d",
-                       max_active_paths);
-      return false;
-    }
     if (!lm_config.Validate()) {
       return false;
     }

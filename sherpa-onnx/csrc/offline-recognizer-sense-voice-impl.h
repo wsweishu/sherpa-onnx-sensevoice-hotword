@@ -6,19 +6,25 @@
 #define SHERPA_ONNX_CSRC_OFFLINE_RECOGNIZER_SENSE_VOICE_IMPL_H_
 
 #include <algorithm>
+#include <fstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "Eigen/Dense"
+#include "sherpa-onnx/csrc/context-graph.h"
+#include "sherpa-onnx/csrc/file-utils.h"
 #include "sherpa-onnx/csrc/macros.h"
 #include "sherpa-onnx/csrc/offline-ctc-greedy-search-decoder.h"
+#include "sherpa-onnx/csrc/offline-ctc-prefix-beam-search-decoder.h"
 #include "sherpa-onnx/csrc/offline-model-config.h"
 #include "sherpa-onnx/csrc/offline-recognizer-impl.h"
 #include "sherpa-onnx/csrc/offline-recognizer.h"
 #include "sherpa-onnx/csrc/offline-sense-voice-model.h"
 #include "sherpa-onnx/csrc/pad-sequence.h"
+#include "sherpa-onnx/csrc/sense-voice-hotwords.h"
 #include "sherpa-onnx/csrc/symbol-table.h"
 
 namespace sherpa_onnx {
@@ -73,16 +79,8 @@ class OfflineRecognizerSenseVoiceImpl : public OfflineRecognizerImpl {
         symbol_table_(config_.model_config.tokens),
         model_(std::make_unique<OfflineSenseVoiceModel>(config.model_config)) {
     const auto &meta_data = model_->GetModelMetadata();
-    if (config.decoding_method == "greedy_search") {
-      decoder_ =
-          std::make_unique<OfflineCtcGreedySearchDecoder>(meta_data.blank_id);
-    } else {
-      SHERPA_ONNX_LOGE("Only greedy_search is supported at present. Given %s",
-                       config.decoding_method.c_str());
-      SHERPA_ONNX_EXIT(-1);
-    }
-
     PostInit();
+    InitDecoder(meta_data.blank_id);
   }
 
   template <typename Manager>
@@ -93,16 +91,8 @@ class OfflineRecognizerSenseVoiceImpl : public OfflineRecognizerImpl {
         model_(std::make_unique<OfflineSenseVoiceModel>(mgr,
                                                         config.model_config)) {
     const auto &meta_data = model_->GetModelMetadata();
-    if (config.decoding_method == "greedy_search") {
-      decoder_ =
-          std::make_unique<OfflineCtcGreedySearchDecoder>(meta_data.blank_id);
-    } else {
-      SHERPA_ONNX_LOGE("Only greedy_search is supported at present. Given %s",
-                       config.decoding_method.c_str());
-      SHERPA_ONNX_EXIT(-1);
-    }
-
     PostInit();
+    InitDecoder(mgr, meta_data.blank_id);
   }
 
   std::unique_ptr<OfflineStream> CreateStream() const override {
@@ -249,6 +239,81 @@ class OfflineRecognizerSenseVoiceImpl : public OfflineRecognizerImpl {
   OfflineRecognizerConfig GetConfig() const override { return config_; }
 
  private:
+  void InitDecoder(int32_t blank_id) {
+    if (config_.decoding_method == "greedy_search") {
+      decoder_ = std::make_unique<OfflineCtcGreedySearchDecoder>(blank_id);
+      return;
+    }
+
+    if (config_.decoding_method == "modified_beam_search") {
+      InitHotwords(blank_id);
+      int32_t top_k = std::max(20, config_.max_active_paths * 4);
+      decoder_ = std::make_unique<OfflineCtcPrefixBeamSearchDecoder>(
+          blank_id, config_.max_active_paths, top_k, hotwords_graph_);
+      return;
+    }
+
+    SHERPA_ONNX_LOGE(
+        "SenseVoice supports greedy_search and modified_beam_search. Given %s",
+        config_.decoding_method.c_str());
+    SHERPA_ONNX_EXIT(-1);
+  }
+
+  template <typename Manager>
+  void InitDecoder(Manager *mgr, int32_t blank_id) {
+    if (config_.decoding_method == "greedy_search") {
+      decoder_ = std::make_unique<OfflineCtcGreedySearchDecoder>(blank_id);
+      return;
+    }
+
+    if (config_.decoding_method == "modified_beam_search") {
+      InitHotwords(mgr, blank_id);
+      int32_t top_k = std::max(20, config_.max_active_paths * 4);
+      decoder_ = std::make_unique<OfflineCtcPrefixBeamSearchDecoder>(
+          blank_id, config_.max_active_paths, top_k, hotwords_graph_);
+      return;
+    }
+
+    SHERPA_ONNX_LOGE(
+        "SenseVoice supports greedy_search and modified_beam_search. Given %s",
+        config_.decoding_method.c_str());
+    SHERPA_ONNX_EXIT(-1);
+  }
+
+  void InitHotwords(int32_t blank_id) {
+    std::ifstream is(config_.hotwords_file);
+    if (!is) {
+      SHERPA_ONNX_LOGE("Open SenseVoice hotwords file failed: '%s'",
+                       config_.hotwords_file.c_str());
+      SHERPA_ONNX_EXIT(-1);
+    }
+    BuildHotwords(is, blank_id);
+  }
+
+  template <typename Manager>
+  void InitHotwords(Manager *mgr, int32_t blank_id) {
+    auto buf = ReadFile(mgr, config_.hotwords_file);
+    std::istringstream is(std::string(buf.begin(), buf.end()));
+    BuildHotwords(is, blank_id);
+  }
+
+  void BuildHotwords(std::istream &is, int32_t blank_id) {
+    std::vector<std::vector<int32_t>> hotwords;
+    std::vector<float> scores;
+    if (!EncodeSenseVoiceHotwords(is, symbol_table_, blank_id,
+                                  config_.hotwords_score, &hotwords, &scores)) {
+      SHERPA_ONNX_LOGE(
+          "Some SenseVoice hotwords could not be tokenized and were skipped.");
+    }
+    if (hotwords.empty()) {
+      SHERPA_ONNX_LOGE("No valid SenseVoice hotwords found in '%s'",
+                       config_.hotwords_file.c_str());
+      SHERPA_ONNX_EXIT(-1);
+    }
+    hotwords_graph_ =
+        std::make_shared<ContextGraph>(hotwords, config_.hotwords_score, scores);
+  }
+
   void DecodeOneStreamFunAsrNano(OfflineStream *s) const {
     const auto &meta_data = model_->GetModelMetadata();
     auto memory_info =
@@ -427,6 +492,7 @@ class OfflineRecognizerSenseVoiceImpl : public OfflineRecognizerImpl {
   SymbolTable symbol_table_;
   std::unique_ptr<OfflineSenseVoiceModel> model_;
   std::unique_ptr<OfflineCtcDecoder> decoder_;
+  ContextGraphPtr hotwords_graph_;
 };
 
 }  // namespace sherpa_onnx

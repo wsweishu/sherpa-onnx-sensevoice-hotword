@@ -1,3 +1,10 @@
+> **SenseVoice CTC 热词增强 fork**
+>
+> 此分支在上游 sherpa-onnx 基础上，为 SenseVoice 增加 CTC prefix beam
+> search 与上下文热词加权，同时保持 `OfflineRecognizer` 公共接口不变。
+> 中文编译、集成和使用说明见
+> [README_SENSEVOICE_CTC_HOTWORD.zh-CN.md](./README_SENSEVOICE_CTC_HOTWORD.zh-CN.md)。
+
 <div align="center">
 
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/k2-fsa/sherpa-onnx)

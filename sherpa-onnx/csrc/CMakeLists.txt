@@ -35,6 +35,7 @@ set(sources
   offline-ctc-fst-decoder-config.cc
   offline-ctc-fst-decoder.cc
   offline-ctc-greedy-search-decoder.cc
+  offline-ctc-prefix-beam-search-decoder.cc
   offline-ctc-model.cc
   offline-dolphin-model-config.cc
   offline-dolphin-model.cc
@@ -65,6 +66,7 @@ set(sources
   offline-rnn-lm.cc
   offline-sense-voice-model-config.cc
   offline-sense-voice-model.cc
+  sense-voice-hotwords.cc
   offline-source-separation-impl.cc
   offline-source-separation-model-config.cc
   offline-source-separation-spleeter-model-config.cc
@@ -823,12 +825,14 @@ if(SHERPA_ONNX_ENABLE_TESTS)
     circular-buffer-test.cc
     context-graph-test.cc
     math-test.cc
+    offline-ctc-prefix-beam-search-decoder-test.cc
     offline-whisper-timestamp-rules-test.cc
     packed-sequence-test.cc
     pad-sequence-test.cc
     regex-lang-test.cc
     slice-test.cc
     stack-test.cc
+    sense-voice-hotwords-test.cc
     text-utils-test.cc
     text2token-test.cc
     transpose-test.cc
